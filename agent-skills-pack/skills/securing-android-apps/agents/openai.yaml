@@ -1,0 +1,6 @@
+interface:
+  display_name: "Securing Android Apps"
+  short_description: "OWASP MASVS v2.1 secure coding, reviews, and Play release hardening for Android"
+  default_prompt: "Use $securing-android-apps to review this Android code and manifest against MASVS and fix the issues."
+policy:
+  allow_implicit_invocation: true

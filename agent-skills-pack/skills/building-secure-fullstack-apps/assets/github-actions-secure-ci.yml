@@ -1,0 +1,134 @@
+# .github/workflows/ci.yml — hardened CI for a Node/TypeScript full-stack app.
+# Pin every third-party action to a full commit SHA. The SHAs below are PLACEHOLDERS:
+# replace them with the current release SHAs (Renovate's "helpers:pinGitHubActionDigests" keeps them updated).
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}          # deny all by default; grant per job
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@<SHA> # v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@<SHA> # v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: npm run lint && npm run typecheck
+      - run: npm test -- --coverage          # includes tests/security/*
+        env: { DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres }
+
+  security-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # upload SARIF to code scanning
+    steps:
+      - uses: actions/checkout@<SHA> # v5
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@<SHA> # v2
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+      - name: SAST (Semgrep)
+        run: |
+          pipx run semgrep scan --config p/owasp-top-ten --config p/typescript --config p/secrets \
+            --sarif --output semgrep.sarif --error
+      - name: Dependency scan (OSV-Scanner)
+        uses: google/osv-scanner-action/osv-scanner-action@<SHA> # v2
+        with: { scan-args: "-r --format=sarif --output=osv.sarif ./" }
+        continue-on-error: false
+      - name: IaC and filesystem misconfig (Trivy)
+        uses: aquasecurity/trivy-action@<SHA> # pin
+        with: { scan-type: fs, scanners: "vuln,misconfig,secret", severity: "HIGH,CRITICAL", exit-code: "1", ignore-unfixed: true }
+      - name: Workflow lint (zizmor)
+        run: pipx run zizmor --min-severity medium .github/workflows
+      - uses: github/codeql-action/upload-sarif@<SHA> # v3
+        if: always()
+        with: { sarif_file: semgrep.sarif }
+
+  build-image:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, security-scan]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write          # push to GHCR
+      id-token: write          # keyless signing + provenance
+      attestations: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@<SHA> # v5
+        with: { persist-credentials: false }
+      - uses: docker/setup-buildx-action@<SHA> # v3
+      - uses: docker/login-action@<SHA> # v3
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - id: push
+        uses: docker/build-push-action@<SHA> # v6
+        with:
+          context: .
+          push: true
+          tags: ghcr.io/${{ github.repository }}:${{ github.sha }}
+          sbom: true
+          provenance: mode=max
+      - name: Scan image (Trivy)
+        uses: aquasecurity/trivy-action@<SHA>
+        with: { image-ref: "ghcr.io/${{ github.repository }}@${{ steps.push.outputs.digest }}", severity: CRITICAL, exit-code: "1", ignore-unfixed: true }
+      - name: SBOM (Syft, CycloneDX)
+        uses: anchore/sbom-action@<SHA> # v0
+        with: { image: "ghcr.io/${{ github.repository }}@${{ steps.push.outputs.digest }}", format: cyclonedx-json, output-file: sbom.cdx.json }
+      - uses: sigstore/cosign-installer@<SHA> # v3
+      - name: Sign image (keyless)
+        run: cosign sign --yes "ghcr.io/${GITHUB_REPOSITORY}@${DIGEST}"
+        env: { DIGEST: "${{ steps.push.outputs.digest }}" }
+      - name: Build provenance attestation (SLSA)
+        uses: actions/attest-build-provenance@<SHA> # v2
+        with: { subject-name: "ghcr.io/${{ github.repository }}", subject-digest: "${{ steps.push.outputs.digest }}", push-to-registry: true }
+
+  deploy-staging:
+    needs: build-image
+    runs-on: ubuntu-latest
+    environment: staging       # environment-scoped secrets
+    permissions:
+      contents: read
+      id-token: write          # OIDC to cloud, no static keys
+    steps:
+      - name: Verify signature before deploy
+        run: |
+          cosign verify "ghcr.io/${GITHUB_REPOSITORY}@${DIGEST}" \
+            --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+        env: { DIGEST: "${{ needs.build-image.outputs.digest }}" }
+      - name: Deploy (replace with your platform's OIDC-based deploy step)
+        run: echo "deploy ${DIGEST} to staging"
+        env: { DIGEST: "${{ needs.build-image.outputs.digest }}" }
+      - name: DAST baseline (OWASP ZAP)
+        uses: zaproxy/action-baseline@<SHA> # v0
+        with: { target: "https://staging.example.com", fail_action: true }
+
+  deploy-production:
+    needs: [build-image, deploy-staging]
+    runs-on: ubuntu-latest
+    environment: production    # configure required reviewers on this environment
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - run: echo "deploy ${DIGEST} to production (canary, then full)"
+        env: { DIGEST: "${{ needs.build-image.outputs.digest }}" }

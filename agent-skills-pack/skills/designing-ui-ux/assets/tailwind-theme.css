@@ -1,0 +1,47 @@
+/* Tailwind CSS v4 theme mapped onto design-tokens.css.
+   Usage in your main CSS file:
+     @import "tailwindcss";
+     @import "./design-tokens.css";
+     @import "./tailwind-theme.css";
+   Utilities created: bg-canvas, bg-card, bg-card-2, bg-well, text-fg, text-muted, text-faint,
+   border-line, divide-rule, bg-brand, hover:bg-brand-hover, text-on-brand, text-ok/warn/danger/note,
+   ring-ring, font-heading, font-sans, font-code, rounded-control/button/card/dialog, shadow-card/pop/modal.
+   Names differ from the source tokens on purpose: identical names would create circular var() references. */
+
+@theme inline {
+  --color-canvas: var(--color-bg);
+  --color-card: var(--color-surface);
+  --color-card-2: var(--color-surface-2);
+  --color-well: var(--color-surface-offset);
+  --color-fg: var(--color-text);
+  --color-muted: var(--color-text-muted);
+  --color-faint: var(--color-text-faint);
+  --color-inverse: var(--color-text-inverse);
+  --color-line: var(--color-border);
+  --color-rule: var(--color-divider);
+  --color-brand: var(--color-accent);
+  --color-brand-hover: var(--color-accent-hover);
+  --color-brand-active: var(--color-accent-active);
+  --color-on-brand: var(--color-on-accent);
+  --color-ok: var(--color-success);
+  --color-warn: var(--color-warning);
+  --color-danger: var(--color-error);
+  --color-note: var(--color-info);
+  --color-ring: var(--color-focus);
+
+  --font-heading: var(--font-display);
+  --font-sans: var(--font-body);
+  --font-code: var(--font-mono);
+
+  --radius-control: var(--radius-sm);
+  --radius-button: var(--radius-md);
+  --radius-card: var(--radius-lg);
+  --radius-dialog: var(--radius-xl);
+
+  --shadow-card: var(--shadow-sm);
+  --shadow-pop: var(--shadow-md);
+  --shadow-modal: var(--shadow-lg);
+}
+
+/* Dark mode via data attribute (pairs with the toggle in design-tokens.css) */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));

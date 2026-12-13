@@ -1,0 +1,6 @@
+interface:
+  display_name: "Building Secure Full-Stack Apps"
+  short_description: "OWASP ASVS 5.0 compliant architecture, APIs, data, CI/CD, cloud, AI features, and release gates"
+  default_prompt: "Use $building-secure-fullstack-apps to plan this app to OWASP ASVS 5.0 Level 2 and produce the threat model and compliance map."
+policy:
+  allow_implicit_invocation: true

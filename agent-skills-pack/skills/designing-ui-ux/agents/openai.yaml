@@ -1,0 +1,6 @@
+interface:
+  display_name: "Designing UI/UX"
+  short_description: "Design system, screen templates, UX patterns, and WCAG 2.2 AA accessibility for web and Android"
+  default_prompt: "Use $designing-ui-ux to design this screen with full states, tokens, and an accessibility check."
+policy:
+  allow_implicit_invocation: true

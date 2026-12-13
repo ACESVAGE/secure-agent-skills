@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- res/xml/network_security_config.xml -->
+<network-security-config>
+    <!-- HTTPS only, system CAs only -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- Optional pinning for high-risk API hosts. Always include a backup pin and an expiration.
+         Get SPKI hashes: openssl s_client -connect api.example.com:443 | openssl x509 -pubkey -noout |
+         openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64 -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">api.example.com</domain>
+        <pin-set expiration="2027-12-31">
+            <pin digest="SHA-256">REPLACE_WITH_PRIMARY_SPKI_HASH=</pin>
+            <pin digest="SHA-256">REPLACE_WITH_BACKUP_SPKI_HASH=</pin>
+        </pin-set>
+    </domain-config>
+
+    <!-- Debug builds only: allow user CAs for proxy debugging -->
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="user" />
+        </trust-anchors>
+    </debug-overrides>
+</network-security-config>

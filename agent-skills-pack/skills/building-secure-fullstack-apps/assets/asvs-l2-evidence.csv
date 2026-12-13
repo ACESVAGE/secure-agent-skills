@@ -1,0 +1,18 @@
+asvs_id,chapter,level,requirement_summary,status,evidence_type,evidence_location,test_id,owner,notes
+V1.*,Encoding and Sanitization,1-2,"Context-aware output encoding; parameterized queries; no OS command injection; SSRF protections",,,,WSTG-INPV,,
+V2.*,Validation and Business Logic,1-2,"Server-side schema validation; business limits; anti-automation; transaction integrity",,,,WSTG-BUSL,,
+V3.*,Web Frontend Security,1-2,"CSP; cookie attributes; HSTS; CORS allowlist; frame-ancestors; SRI",,,,WSTG-CLNT/WSTG-CONF,,
+V4.*,API and Web Service,1-2,"HTTP method and content-type enforcement; GraphQL limits; WebSocket auth",,,,WSTG-APIT,,
+V5.*,File Handling,1-2,"Type and size validation; safe storage; no execution; safe download headers",,,,WSTG-BUSL-08/09,,
+V6.*,Authentication,1-2,"Password rules and storage; MFA; brute-force protection; recovery; no enumeration",,,,WSTG-ATHN,,
+V7.*,Session Management,1-2,"Token entropy; rotation; timeouts; logout invalidation; re-auth for sensitive ops",,,,WSTG-SESS,,
+V8.*,Authorization,1-2,"Deny by default; function, object, and field-level checks; tenant isolation",,,,WSTG-ATHZ,,
+V9.*,Self-contained Tokens,1-2,"Signature and algorithm validation; audience and expiry checks",,,,WSTG-SESS-10,,
+V10.*,OAuth and OIDC,1-2,"Code flow with PKCE; redirect URI matching; state and nonce; token storage",,,,WSTG-ATHZ-05,,
+V11.*,Cryptography,1-2,"Approved algorithms; CSPRNG; key management; crypto inventory",,,,WSTG-CRYP,,
+V12.*,Secure Communication,1-2,"TLS 1.2+ externally and internally; certificate validation",,,,WSTG-CRYP-01,,
+V13.*,Configuration,1-2,"Secrets management; least-privilege service accounts; no debug in prod; dependency hygiene",,,,WSTG-CONF,,
+V14.*,Data Protection,1-2,"Classification; minimization; no-store caching; retention and deletion",,,,WSTG-INFO/WSTG-CONF,,
+V15.*,Secure Coding and Architecture,1-2,"Threat model; component inventory/SBOM; safe deserialization; concurrency safety",,,,,,
+V16.*,Security Logging and Error Handling,1-2,"Security event logging; no sensitive data in logs; generic errors; fail closed",,,,WSTG-ERRH,,
+V17.*,WebRTC,1-2,"TURN/media server security (if WebRTC used)",N/A,decision,,,,"Mark N/A if no WebRTC"

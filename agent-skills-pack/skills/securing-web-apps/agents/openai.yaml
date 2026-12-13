@@ -1,0 +1,6 @@
+interface:
+  display_name: "Securing Web Apps"
+  short_description: "OWASP Top 10:2025 and ASVS 5.0 secure coding, reviews, and hardening for web apps"
+  default_prompt: "Use $securing-web-apps to review this change for OWASP Top 10:2025 issues and fix what you find."
+policy:
+  allow_implicit_invocation: true

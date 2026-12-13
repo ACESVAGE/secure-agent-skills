@@ -1,0 +1,134 @@
+/* Design tokens: semantic layer. Components read only these variables.
+   Replace the hue values (--brand-h) and fonts to rebrand.
+   Contrast targets: text/bg >= 4.5:1, muted/bg >= 4.5:1, borders & focus >= 3:1. Re-verify after edits. */
+
+:root {
+  color-scheme: light dark;
+  --brand-h: 250;            /* accent hue in OKLCH degrees */
+  --neutral-c: 0.01;         /* neutral tint chroma */
+
+  /* Typography */
+  --font-display: "Fraunces", "Georgia", serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --text-xs:   clamp(0.75rem, 0.72rem + 0.15vw, 0.875rem);
+  --text-sm:   clamp(0.875rem, 0.84rem + 0.17vw, 1rem);
+  --text-base: clamp(1rem, 0.96rem + 0.2vw, 1.125rem);
+  --text-lg:   clamp(1.125rem, 1rem + 0.6vw, 1.5rem);
+  --text-xl:   clamp(1.5rem, 1.2rem + 1.2vw, 2.25rem);
+  --text-2xl:  clamp(2rem, 1.4rem + 2.4vw, 3.5rem);
+  --text-hero: clamp(2.5rem, 1.5rem + 4vw, 6rem);
+  --leading-tight: 1.15;
+  --leading-body: 1.55;
+
+  /* Spacing (4px base) */
+  --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem;
+  --space-5: 1.25rem; --space-6: 1.5rem; --space-8: 2rem; --space-10: 2.5rem;
+  --space-12: 3rem; --space-16: 4rem; --space-20: 5rem; --space-24: 6rem; --space-32: 8rem;
+
+  /* Shape */
+  --radius-sm: 4px; --radius-md: 8px; --radius-lg: 14px; --radius-xl: 28px; --radius-full: 9999px;
+
+  /* Motion */
+  --dur-fast: 140ms; --dur-base: 220ms; --dur-slow: 340ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 1, 1);
+
+  /* Layout */
+  --content-prose: 65ch; --content-app: 1280px; --tap-min: 44px;
+
+  /* Color: light theme */
+  --color-bg:             oklch(98.5% var(--neutral-c) var(--brand-h));
+  --color-surface:        oklch(100% 0 0);
+  --color-surface-2:      oklch(96.5% var(--neutral-c) var(--brand-h));
+  --color-surface-offset: oklch(93.5% var(--neutral-c) var(--brand-h));
+  --color-text:           oklch(22% 0.02 var(--brand-h));
+  --color-text-muted:     oklch(45% 0.02 var(--brand-h));
+  --color-text-faint:     oklch(60% 0.015 var(--brand-h)); /* decorative/meta only; fails 4.5:1 for body */
+  --color-text-inverse:   oklch(98% 0 0);
+  --color-border:         oklch(80% 0.01 var(--brand-h));
+  --color-divider:        oklch(91% 0.008 var(--brand-h));
+  --color-accent:         oklch(52% 0.19 var(--brand-h));
+  --color-accent-hover:   oklch(46% 0.19 var(--brand-h));
+  --color-accent-active:  oklch(41% 0.18 var(--brand-h));
+  --color-on-accent:      oklch(99% 0 0);
+  --color-success:        oklch(50% 0.13 150);  --color-success-bg: oklch(95% 0.04 150);
+  --color-warning:        oklch(55% 0.14 70);   --color-warning-bg: oklch(95% 0.05 85);
+  --color-error:          oklch(52% 0.2 25);    --color-error-bg:   oklch(95% 0.03 25);
+  --color-info:           oklch(52% 0.14 240);  --color-info-bg:    oklch(95% 0.03 240);
+  --color-focus:          oklch(55% 0.2 var(--brand-h));
+  --color-overlay:        oklch(20% 0.02 var(--brand-h) / 0.5);
+
+  --shadow-sm: 0 1px 2px oklch(20% 0.02 var(--brand-h) / 0.08);
+  --shadow-md: 0 4px 12px oklch(20% 0.02 var(--brand-h) / 0.10);
+  --shadow-lg: 0 16px 40px oklch(20% 0.02 var(--brand-h) / 0.16);
+}
+
+/* Dark theme: explicit toggle wins; otherwise follow the OS. */
+[data-theme="dark"] {
+  --color-bg:             oklch(16% 0.012 var(--brand-h));
+  --color-surface:        oklch(20% 0.014 var(--brand-h));
+  --color-surface-2:      oklch(24% 0.016 var(--brand-h));
+  --color-surface-offset: oklch(28% 0.016 var(--brand-h));
+  --color-text:           oklch(93% 0.01 var(--brand-h));
+  --color-text-muted:     oklch(74% 0.015 var(--brand-h));
+  --color-text-faint:     oklch(58% 0.015 var(--brand-h));
+  --color-text-inverse:   oklch(18% 0.01 var(--brand-h));
+  --color-border:         oklch(40% 0.015 var(--brand-h));
+  --color-divider:        oklch(30% 0.012 var(--brand-h));
+  --color-accent:         oklch(72% 0.15 var(--brand-h));
+  --color-accent-hover:   oklch(77% 0.14 var(--brand-h));
+  --color-accent-active:  oklch(82% 0.12 var(--brand-h));
+  --color-on-accent:      oklch(18% 0.02 var(--brand-h));
+  --color-success:        oklch(75% 0.14 150);  --color-success-bg: oklch(28% 0.05 150);
+  --color-warning:        oklch(80% 0.14 80);   --color-warning-bg: oklch(30% 0.05 80);
+  --color-error:          oklch(72% 0.17 25);   --color-error-bg:   oklch(28% 0.06 25);
+  --color-info:           oklch(74% 0.12 240);  --color-info-bg:    oklch(28% 0.05 240);
+  --color-focus:          oklch(78% 0.15 var(--brand-h));
+  --color-overlay:        oklch(5% 0 0 / 0.6);
+  --shadow-sm: 0 1px 2px oklch(0% 0 0 / 0.4);
+  --shadow-md: 0 4px 12px oklch(0% 0 0 / 0.45);
+  --shadow-lg: 0 16px 40px oklch(0% 0 0 / 0.55);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-bg: oklch(16% 0.012 var(--brand-h)); --color-surface: oklch(20% 0.014 var(--brand-h));
+    --color-surface-2: oklch(24% 0.016 var(--brand-h)); --color-surface-offset: oklch(28% 0.016 var(--brand-h));
+    --color-text: oklch(93% 0.01 var(--brand-h)); --color-text-muted: oklch(74% 0.015 var(--brand-h));
+    --color-text-faint: oklch(58% 0.015 var(--brand-h)); --color-text-inverse: oklch(18% 0.01 var(--brand-h));
+    --color-border: oklch(40% 0.015 var(--brand-h)); --color-divider: oklch(30% 0.012 var(--brand-h));
+    --color-accent: oklch(72% 0.15 var(--brand-h)); --color-accent-hover: oklch(77% 0.14 var(--brand-h));
+    --color-accent-active: oklch(82% 0.12 var(--brand-h)); --color-on-accent: oklch(18% 0.02 var(--brand-h));
+    --color-success: oklch(75% 0.14 150); --color-success-bg: oklch(28% 0.05 150);
+    --color-warning: oklch(80% 0.14 80); --color-warning-bg: oklch(30% 0.05 80);
+    --color-error: oklch(72% 0.17 25); --color-error-bg: oklch(28% 0.06 25);
+    --color-info: oklch(74% 0.12 240); --color-info-bg: oklch(28% 0.05 240);
+    --color-focus: oklch(78% 0.15 var(--brand-h)); --color-overlay: oklch(5% 0 0 / 0.6);
+  }
+}
+
+/* Base layer */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: var(--sticky-header-h, 4rem); }
+body {
+  margin: 0; background: var(--color-bg); color: var(--color-text);
+  font: var(--text-base)/var(--leading-body) var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { font-family: var(--font-display); line-height: var(--leading-tight); text-wrap: balance; }
+p { text-wrap: pretty; max-width: var(--content-prose); }
+img, svg, video { display: block; max-width: 100%; height: auto; }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+button, a, input, select, textarea { font: inherit; }
+button, [role="button"] { min-height: var(--tap-min); min-width: var(--tap-min); }
+.tabular { font-variant-numeric: tabular-nums; }
+.visually-hidden {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
