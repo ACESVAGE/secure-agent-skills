@@ -45,7 +45,9 @@ Quick: `./install.sh project /path/to/your/repo` or `./install.sh user` (add `--
 | Cursor, Copilot, others | `.agents/skills/` or `.claude/skills/` where supported | — | Otherwise paste `dist/ALL-IN-ONE-SKILLS.md` into project rules/knowledge |
 | Chat-only (ChatGPT projects, Gemini Gems, Grok projects) | — | Upload `dist/ALL-IN-ONE-SKILLS.md` as knowledge | No progressive disclosure |
 
-Restart the agent session after installing so it rescans skills.
+The installer requires Python 3.9+ and Bash. It skips identical copies and preserves existing project instructions. If a skill folder differs, review the changes first. Add `--replace` to retain a backup at the printed path and replace the folder. Unexpected links require manual review. Avoid concurrent installs. If interrupted abruptly, check the printed backup paths before retrying.
+
+The repository root links the web and full-stack skills under `.agents/skills/` for project use. Links follow edits to the checkout. Restart the agent session after installing so it rescans skills.
 
 ## Use
 - Implicit: "Build a login page for my Next.js app" triggers `designing-ui-ux` and `securing-web-apps`.
@@ -57,7 +59,7 @@ Restart the agent session after installing so it rescans skills.
 ```bash
 python3 tools/validate_skills.py          # spec checks: name, description, length, links, emojis
 python3 tools/build_all_in_one.py         # regenerate dist/
-bash skills/securing-web-apps/scripts/scan.sh .            # run installed scanners on a repo
+bash skills/securing-web-apps/scripts/scan.sh .            # require complete scanner coverage
 python3 skills/securing-web-apps/scripts/check_headers.py https://your.site
 ```
 Test triggering the way OpenAI and Anthropic suggest: write 10–20 prompts that should and should not trigger each skill, run them, and tighten descriptions where activation misses. Review dated facts (Play target API, OWASP versions, framework CVEs) every 6 months.
@@ -68,7 +70,7 @@ Test triggering the way OpenAI and Anthropic suggest: write 10–20 prompts that
 - Change the default ASVS level in `AGENTS.md` and the full-stack skill if your app is L1 or L3.
 
 ## Security of this pack
-Skills can run scripts. The two scripts here are read-only (`check_headers.py` makes one GET request; `scan.sh` runs locally installed scanners). Read any third-party skill before installing it; research on public skill marketplaces found a large share with vulnerabilities, and skills that bundle scripts were more likely to be risky.
+Skills can run scripts. Run scans only on trusted projects. Tools may contact external services or resolve dependencies. Read any third-party skill before installing it; research on public skill marketplaces found a large share with vulnerabilities, and skills that bundle scripts were more likely to be risky.
 
 ## Sources
 - Anthropic: Agent Skills best practices https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices ; engineering post https://www.anthropic.com/research/equipping-agents-for-the-real-world-with-agent-skills ; Claude Code skills https://code.claude.com/docs/en/skills
@@ -84,3 +86,11 @@ Skills can run scripts. The two scripts here are read-only (`check_headers.py` m
 
 ## License
 MIT. Author: Brooklyn Bruce.
+
+## Scan results and tests
+
+The scanner requires Gitleaks, Semgrep, OSV-Scanner and Trivy. Root manifests also require their corresponding tools (npm, pnpm, pip-audit, govulncheck or bundle-audit). Python uses requirements.txt when present, otherwise the pyproject.toml project. Run separately in nested projects. Only exit 0 passes. Exit 1 requires triage because some scanners report findings and runtime errors with the same code. Exit 2 indicates incomplete coverage or a tool failure.
+
+Run `python3 -B -m unittest discover -s tests` from this directory for disposable installer tests and stub scanner checks. Run `bash tests/database.sh` with PostgreSQL server binaries and citext installed as an unprivileged OS user. It tests a fresh schema, email lookup and tenant constraints in single-user mode.
+
+For row visibility, use a disposable multi-user cluster and run the schema with psql as its administrator, supplying the two password variables securely and enabling ON_ERROR_STOP and a single transaction for setup. Then run tests/tenant.sql followed by tests/visibility.sql with ON_ERROR_STOP and autocommit enabled. Never run these fixtures against a shared database. The schema is for new installations. Existing databases need a separate migration.

@@ -1027,7 +1027,7 @@ Web security progress
 3. **Apply the rules below** while writing code, not after.
 4. **Check** each changed file against `references/owasp-top10-2025.md`. Done when every category is marked addressed or N/A with a reason.
 5. **Abuse tests.** For every authorization rule write a test where user B tries user A's object and gets 403/404. Add tests for invalid input, oversized payloads, and replayed requests.
-6. **Scan.** Run `scripts/scan.sh` (secrets, SAST, dependency audit, whichever tools are installed). For deployed URLs run `python3 scripts/check_headers.py https://example.com`.
+6. **Scan.** Run `scripts/scan.sh` (secrets, SAST, dependency audit, require complete coverage). For deployed URLs run `python3 scripts/check_headers.py https://example.com`.
 7. **Report** using the findings format.
 
 ## Rules that apply to every change
@@ -1079,7 +1079,7 @@ Web security progress
 
 ## Scripts and assets
 
-- `scripts/scan.sh [path]` — runs whichever of gitleaks, semgrep, osv-scanner, npm audit, pip-audit, trivy are installed; read-only.
+- `scripts/scan.sh [path]` — requires gitleaks, semgrep, osv-scanner, trivy and applicable manifest scanners. Use a trusted checkout. Tools may contact external services. Exit 0 means all passed, 1 requires triage, 2 means incomplete or failed execution.
 - `scripts/check_headers.py URL` — fetches a URL and grades its security headers and cookies.
 - `assets/security-headers/` — header configs for Nginx, Next.js, Express (helmet), and Caddy.
 
@@ -2031,38 +2031,51 @@ if __name__ == "__main__":
 
 ```bash
 #!/usr/bin/env bash
-# Run whichever security scanners are installed. Read-only; never modifies the repo.
-# Usage: scripts/scan.sh [path]   (default: current directory)
-# Exit code: 1 if any scanner reports findings, else 0. Missing tools are skipped with install hints.
+# Run in a trusted checkout. Scanners may use network services.
+# 0 all passed, 1 scanner reported a problem, 2 incomplete or execution error.
 set -u
-TARGET="${1:-.}"
-cd "$TARGET" || { echo "Path not found: $TARGET"; exit 2; }
-FAIL=0
-have() { command -v "$1" >/dev/null 2>&1; }
-run() { echo; echo "== $1 =="; shift; "$@" || FAIL=1; }
-skip() { echo; echo "== $1 == skipped (install: $2)"; }
+cd -- "${1:-.}" || exit 2
+passed=0
+issues=0
+errors=0
+run() {
+  local tool="$1" status
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "MISSING required scanner: $tool" >&2
+    ((errors+=1))
+    return
+  fi
+  echo "== $tool =="
+  "$@"
+  status=$?
+  case "$tool:$status" in
+    *:0) ((passed+=1)) ;;
+    gitleaks:10|trivy:10|semgrep:1|osv-scanner:1|npm:1|pnpm:1|pip-audit:1|govulncheck:3|bundle-audit:1)
+      echo "$tool reported a problem ($status). Review output for findings or tool errors." >&2
+      ((issues+=1)) ;;
+    *) echo "$tool failed ($status)" >&2; ((errors+=1)) ;;
+  esac
+}
 
-if have gitleaks; then run "gitleaks (secrets)" gitleaks detect --no-banner --redact -s .;
-else skip "gitleaks (secrets)" "https://github.com/gitleaks/gitleaks"; fi
+run gitleaks detect --no-banner --redact --exit-code 10 -s .
+run semgrep scan --config p/owasp-top-ten --config p/secrets --error --strict --quiet .
+run osv-scanner scan -r .
+run trivy fs --scanners vuln,misconfig,secret --severity HIGH,CRITICAL --exit-code 10 --quiet .
+if [[ -f package-lock.json ]]; then run npm audit --audit-level=high --omit=dev; fi
+if [[ -f pnpm-lock.yaml ]]; then run pnpm audit --audit-level high --prod; fi
+if [[ -f requirements.txt ]]; then
+  run pip-audit -r requirements.txt
+elif [[ -f pyproject.toml ]]; then
+  run pip-audit .
+fi
+if [[ -f go.mod ]]; then run govulncheck ./...; fi
+if [[ -f Gemfile.lock ]]; then run bundle-audit check --update; fi
 
-if have semgrep; then run "semgrep (SAST)" semgrep scan --config p/owasp-top-ten --config p/secrets --error --quiet .;
-else skip "semgrep (SAST)" "pipx install semgrep"; fi
-
-if have osv-scanner; then run "osv-scanner (dependencies)" osv-scanner scan -r .;
-else skip "osv-scanner (dependencies)" "https://google.github.io/osv-scanner/"; fi
-
-if [ -f package-lock.json ] && have npm; then run "npm audit" npm audit --audit-level=high --omit=dev; fi
-if [ -f pnpm-lock.yaml ] && have pnpm; then run "pnpm audit" pnpm audit --audit-level high --prod; fi
-if { [ -f requirements.txt ] || [ -f pyproject.toml ]; } && have pip-audit; then run "pip-audit" pip-audit; fi
-if [ -f go.mod ] && have govulncheck; then run "govulncheck" govulncheck ./...; fi
-if [ -f Gemfile.lock ] && have bundle-audit; then run "bundler-audit" bundle-audit check --update; fi
-
-if have trivy; then run "trivy (fs: vulns, misconfig, secrets)" trivy fs --scanners vuln,misconfig,secret --severity HIGH,CRITICAL --exit-code 1 --quiet .;
-else skip "trivy (fs)" "https://trivy.dev"; fi
-
-echo
-if [ "$FAIL" -eq 0 ]; then echo "Result: no findings from installed scanners"; else echo "Result: findings reported above; triage each one"; fi
-exit "$FAIL"
+echo "Passed=$passed Problems=$issues Incomplete=$errors"
+if ((errors)); then exit 2; fi
+if ((issues)); then exit 1; fi
+if ((!passed)); then exit 2; fi
+exit 0
 ```
 
 
@@ -4181,16 +4194,25 @@ jobs:
 CREATE ROLE migrator LOGIN BYPASSRLS PASSWORD :'migrator_password';  -- owns objects, runs migrations; never used by the app at runtime
 CREATE ROLE app_user LOGIN PASSWORD :'app_password' NOBYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE;
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
-CREATE EXTENSION IF NOT EXISTS citext;
+CREATE SCHEMA trusted_extensions;
+REVOKE ALL ON SCHEMA trusted_extensions FROM PUBLIC;
+GRANT USAGE ON SCHEMA trusted_extensions TO migrator, app_user;
+CREATE EXTENSION IF NOT EXISTS citext WITH SCHEMA trusted_extensions;
+-- Stop if an existing extension lives elsewhere. Review its placement before migrating.
+DO $$ BEGIN
+  IF to_regtype('trusted_extensions.citext') IS NULL THEN
+    RAISE EXCEPTION 'citext must be installed in trusted_extensions';
+  END IF;
+END $$;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;  -- gen_random_uuid() on PG < 13
 CREATE SCHEMA app AUTHORIZATION migrator;
 GRANT USAGE ON SCHEMA app TO app_user;
-ALTER ROLE app_user SET search_path = app;
+ALTER ROLE app_user SET search_path = app, trusted_extensions;
 ALTER ROLE app_user SET statement_timeout = '5s';
 ALTER ROLE app_user SET idle_in_transaction_session_timeout = '10s';
 
 SET ROLE migrator;
-SET search_path = app;
+SET search_path = app, trusted_extensions;
 
 -- Helpers: tenant/user from transaction-local settings set by the app (set_config(..., true))
 CREATE FUNCTION current_tenant() RETURNS uuid LANGUAGE sql STABLE AS
@@ -4208,7 +4230,8 @@ CREATE TABLE tenants (
 CREATE TABLE users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  email citext NOT NULL UNIQUE,                    -- requires: CREATE EXTENSION citext;
+  UNIQUE (tenant_id, id),
+  email trusted_extensions.citext NOT NULL UNIQUE,                    -- requires: CREATE EXTENSION citext;
   password_hash text,                              -- Argon2id; null for passkey-only accounts
   role text NOT NULL CHECK (role IN ('owner','admin','member','viewer')),
   email_verified boolean NOT NULL DEFAULT false,
@@ -4220,7 +4243,9 @@ CREATE INDEX ON users (tenant_id);
 CREATE TABLE invoices (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  created_by uuid NOT NULL REFERENCES users(id),
+  created_by uuid NOT NULL,
+  UNIQUE (tenant_id, id),
+  FOREIGN KEY (tenant_id, created_by) REFERENCES users(tenant_id, id),
   customer_name text NOT NULL CHECK (length(customer_name) BETWEEN 1 AND 200),
   currency char(3) NOT NULL CHECK (currency IN ('KES','USD','EUR')),
   total_minor bigint NOT NULL CHECK (total_minor >= 0),
@@ -4233,7 +4258,8 @@ CREATE INDEX ON invoices (tenant_id, id DESC);
 CREATE TABLE idempotency_keys (
   key uuid NOT NULL,
   tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  invoice_id uuid NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+  invoice_id uuid NOT NULL,
+  FOREIGN KEY (tenant_id, invoice_id) REFERENCES invoices(tenant_id, id) ON DELETE CASCADE,
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, key)
 );
@@ -4274,12 +4300,12 @@ CREATE POLICY own_tenant ON tenants USING (id = current_tenant());
 GRANT SELECT ON tenants TO app_user;
 -- Login happens before a tenant is known, so RLS would hide the user row. Expose a narrow
 -- SECURITY DEFINER lookup that returns only what authentication needs.
-CREATE FUNCTION auth_lookup(p_email citext)
+CREATE FUNCTION auth_lookup(p_email trusted_extensions.citext)
 RETURNS TABLE (id uuid, tenant_id uuid, password_hash text, role text, email_verified boolean, mfa_enabled boolean)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, trusted_extensions, pg_temp AS
   $$ SELECT id, tenant_id, password_hash, role, email_verified, mfa_enabled FROM users WHERE email = p_email $$;
-REVOKE ALL ON FUNCTION auth_lookup(citext) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION auth_lookup(citext) TO app_user;
+REVOKE ALL ON FUNCTION auth_lookup(trusted_extensions.citext) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION auth_lookup(trusted_extensions.citext) TO app_user;
 -- Works because migrator (the function owner) has BYPASSRLS. Keep migrator credentials out of the app runtime.
 -- Signup (creating tenant + first user) runs through a SECURITY DEFINER function owned by migrator
 -- with strict input validation, or through a separate provisioning service role.

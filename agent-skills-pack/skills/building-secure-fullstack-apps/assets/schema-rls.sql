@@ -6,16 +6,25 @@
 CREATE ROLE migrator LOGIN BYPASSRLS PASSWORD :'migrator_password';  -- owns objects, runs migrations; never used by the app at runtime
 CREATE ROLE app_user LOGIN PASSWORD :'app_password' NOBYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE;
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
-CREATE EXTENSION IF NOT EXISTS citext;
+CREATE SCHEMA trusted_extensions;
+REVOKE ALL ON SCHEMA trusted_extensions FROM PUBLIC;
+GRANT USAGE ON SCHEMA trusted_extensions TO migrator, app_user;
+CREATE EXTENSION IF NOT EXISTS citext WITH SCHEMA trusted_extensions;
+-- Stop if an existing extension lives elsewhere. Review its placement before migrating.
+DO $$ BEGIN
+  IF to_regtype('trusted_extensions.citext') IS NULL THEN
+    RAISE EXCEPTION 'citext must be installed in trusted_extensions';
+  END IF;
+END $$;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;  -- gen_random_uuid() on PG < 13
 CREATE SCHEMA app AUTHORIZATION migrator;
 GRANT USAGE ON SCHEMA app TO app_user;
-ALTER ROLE app_user SET search_path = app;
+ALTER ROLE app_user SET search_path = app, trusted_extensions;
 ALTER ROLE app_user SET statement_timeout = '5s';
 ALTER ROLE app_user SET idle_in_transaction_session_timeout = '10s';
 
 SET ROLE migrator;
-SET search_path = app;
+SET search_path = app, trusted_extensions;
 
 -- Helpers: tenant/user from transaction-local settings set by the app (set_config(..., true))
 CREATE FUNCTION current_tenant() RETURNS uuid LANGUAGE sql STABLE AS
@@ -33,7 +42,8 @@ CREATE TABLE tenants (
 CREATE TABLE users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  email citext NOT NULL UNIQUE,                    -- requires: CREATE EXTENSION citext;
+  UNIQUE (tenant_id, id),
+  email trusted_extensions.citext NOT NULL UNIQUE,                    -- requires: CREATE EXTENSION citext;
   password_hash text,                              -- Argon2id; null for passkey-only accounts
   role text NOT NULL CHECK (role IN ('owner','admin','member','viewer')),
   email_verified boolean NOT NULL DEFAULT false,
@@ -45,7 +55,9 @@ CREATE INDEX ON users (tenant_id);
 CREATE TABLE invoices (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  created_by uuid NOT NULL REFERENCES users(id),
+  created_by uuid NOT NULL,
+  UNIQUE (tenant_id, id),
+  FOREIGN KEY (tenant_id, created_by) REFERENCES users(tenant_id, id),
   customer_name text NOT NULL CHECK (length(customer_name) BETWEEN 1 AND 200),
   currency char(3) NOT NULL CHECK (currency IN ('KES','USD','EUR')),
   total_minor bigint NOT NULL CHECK (total_minor >= 0),
@@ -58,7 +70,8 @@ CREATE INDEX ON invoices (tenant_id, id DESC);
 CREATE TABLE idempotency_keys (
   key uuid NOT NULL,
   tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  invoice_id uuid NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+  invoice_id uuid NOT NULL,
+  FOREIGN KEY (tenant_id, invoice_id) REFERENCES invoices(tenant_id, id) ON DELETE CASCADE,
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, key)
 );
@@ -99,12 +112,12 @@ CREATE POLICY own_tenant ON tenants USING (id = current_tenant());
 GRANT SELECT ON tenants TO app_user;
 -- Login happens before a tenant is known, so RLS would hide the user row. Expose a narrow
 -- SECURITY DEFINER lookup that returns only what authentication needs.
-CREATE FUNCTION auth_lookup(p_email citext)
+CREATE FUNCTION auth_lookup(p_email trusted_extensions.citext)
 RETURNS TABLE (id uuid, tenant_id uuid, password_hash text, role text, email_verified boolean, mfa_enabled boolean)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, trusted_extensions, pg_temp AS
   $$ SELECT id, tenant_id, password_hash, role, email_verified, mfa_enabled FROM users WHERE email = p_email $$;
-REVOKE ALL ON FUNCTION auth_lookup(citext) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION auth_lookup(citext) TO app_user;
+REVOKE ALL ON FUNCTION auth_lookup(trusted_extensions.citext) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION auth_lookup(trusted_extensions.citext) TO app_user;
 -- Works because migrator (the function owner) has BYPASSRLS. Keep migrator credentials out of the app runtime.
 -- Signup (creating tenant + first user) runs through a SECURITY DEFINER function owned by migrator
 -- with strict input validation, or through a separate provisioning service role.

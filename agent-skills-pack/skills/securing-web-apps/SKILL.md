@@ -30,7 +30,7 @@ Web security progress
 3. **Apply the rules below** while writing code, not after.
 4. **Check** each changed file against `references/owasp-top10-2025.md`. Done when every category is marked addressed or N/A with a reason.
 5. **Abuse tests.** For every authorization rule write a test where user B tries user A's object and gets 403/404. Add tests for invalid input, oversized payloads, and replayed requests.
-6. **Scan.** Run `scripts/scan.sh` (secrets, SAST, dependency audit, whichever tools are installed). For deployed URLs run `python3 scripts/check_headers.py https://example.com`.
+6. **Scan.** Run `scripts/scan.sh` (secrets, SAST, dependency audit, require complete coverage). For deployed URLs run `python3 scripts/check_headers.py https://example.com`.
 7. **Report** using the findings format.
 
 ## Rules that apply to every change
@@ -82,7 +82,7 @@ Web security progress
 
 ## Scripts and assets
 
-- `scripts/scan.sh [path]` — runs whichever of gitleaks, semgrep, osv-scanner, npm audit, pip-audit, trivy are installed; read-only.
+- `scripts/scan.sh [path]` — requires gitleaks, semgrep, osv-scanner, trivy and applicable manifest scanners. Use a trusted checkout. Tools may contact external services. Exit 0 means all passed, 1 requires triage, 2 means incomplete or failed execution.
 - `scripts/check_headers.py URL` — fetches a URL and grades its security headers and cookies.
 - `assets/security-headers/` — header configs for Nginx, Next.js, Express (helmet), and Caddy.
 
